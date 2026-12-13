@@ -134,7 +134,7 @@ function homePage() {
   </div></section>
   <section class="grid" aria-label="آمار سالن">${stats.map(([symbol, label, value]) => `<div class="card stat">${icon(symbol)}<span class="muted">${label}</span><strong>${number.format(value)}</strong></div>`).join('')}</section>
   <div class="split"><section class="card"><div class="card-title"><h2>آخرین رزروها</h2>${button('همهٔ نوبت‌ها', 'nav:slots')}</div>${bookingList((state.bookings || []).slice(-4).reverse(), true)}</section>
-  <section class="card links"><span class="link-icon">${icon('link')}</span><h2>لینک رزرو شما</h2><p class="muted">مشتری‌ها از این لینک ساعت آزاد را انتخاب می‌کنند و هزینهٔ نوبت را می‌پردازند.</p>
+  <section class="card links"><span class="link-icon">${icon('link')}</span><h2>لینک رزرو شما</h2><p class="muted">مشتری‌ها از این لینک ساعت آزاد را انتخاب می‌کنند و نوبت می‌گیرند.</p>
   ${button(user ? 'دیدن لینک‌های رزرو' : 'ثبت‌نام آرایشگر', user ? 'nav:links' : 'register')}</section></div>`;
 }
 
@@ -173,14 +173,14 @@ function slotTimeFields(label, name, example) {
 
 function bookingList(items, showPhone = false) {
   return items.length ? items.map(item => row(
-    `<strong>${esc(item.name)} · ${showDate(item.date)}</strong><p class="muted">${timeRange(item)} · ${money(item.price)}${showPhone ? ` · <bdi>${esc(item.phone)}</bdi>` : ''}</p>${item.booked_on ? `<small>ثبت رزرو در ${showDate(item.booked_on)}</small>` : ''}`,
+    `<strong>${esc(item.name)} · ${showDate(item.date)}</strong><p class="muted">${timeRange(item)} · ${money(item.price)}${item.payment_status === 'not_collected' ? ' · بدون پرداخت آنلاین' : ''}${showPhone ? ` · <bdi>${esc(item.phone)}</bdi>` : ''}</p>${item.booked_on ? `<small>ثبت رزرو در ${showDate(item.booked_on)}</small>` : ''}`,
     `<span class="pill">کد پیگیری <bdi>${esc(item.ref)}</bdi></span>`
   )).join('') : '<p class="empty">هنوز رزروی ثبت نشده است.</p>';
 }
 
 function teamPage() {
   return ` ${title('مدیریت سالن', esc(state.salon.name))}<section class="card"><div class="card-title"><h3>آرایشگران سالن</h3>
-    ${state.owner ? button('افزودن آرایشگر · ۹۹٬۰۰۰ تومان', 'member', 'primary') : ''}</div>
+    ${state.owner ? button(state.free_booking ? 'افزودن آرایشگر · رایگان' : 'افزودن آرایشگر · ۹۹٬۰۰۰ تومان', 'member', 'primary') : ''}</div>
     ${state.members.map(member => row(`<strong>${esc(member.first)} ${esc(member.last)}</strong><p class="muted"><bdi>${esc(member.username)}</bdi></p>`,
     `<span class="pill">${member.username === state.salon.owner ? 'مدیر سالن' : 'آرایشگر'}</span>`)).join('')}</section>`;
 }
@@ -299,8 +299,8 @@ const resendAt = new Map();
 
 function paymentModal(action, values, amount, description) {
   payment = { action, values };
-  const label = !amount ? 'ثبت رزرو' : state.demo ? 'تأیید پرداخت آزمایشی' : 'تأیید و انتقال به درگاه';
-  modal('خلاصهٔ پرداخت', `<p>${description}</p><p><strong>مبلغ پرداخت · ${money(amount)}</strong></p>
+  const label = !amount ? 'ثبت رزرو' : state.free_booking ? 'ثبت بدون پرداخت' : state.demo ? 'تأیید پرداخت آزمایشی' : 'تأیید و انتقال به درگاه';
+  modal(state.free_booking ? 'تأیید ثبت' : 'خلاصهٔ پرداخت', `<p>${description}</p><p><strong>${state.free_booking ? 'فعلاً بدون پرداخت آنلاین' : 'مبلغ پرداخت · ' + money(amount)}</strong></p>
     ${form('payment', '', label)}`);
 }
 
@@ -355,11 +355,11 @@ async function handleAction(action) {
     case 'close': dialog.close(); break;
     case 'login': modal('ورود آرایشگر', form('login', accountFields(false), 'ورود')); break;
     case 'register': modal('ثبت‌نام آرایشگر', form('register', accountFields(true), 'ساخت حساب')); break;
-    case 'member': modal('افزودن آرایشگر', form('member', accountFields(true), 'ادامه به پرداخت')); break;
+    case 'member': modal('افزودن آرایشگر', form('member', accountFields(true), state.free_booking ? 'ادامه' : 'ادامه به پرداخت')); break;
     case 'salon':
       modal('ساخت سالن', form('salon', field('نام سالن', 'name', 'text', 'maxlength="80"') +
         field('شناسهٔ انگلیسی برای لینک سالن', 'slug', 'text', 'class="latin" maxlength="30" placeholder="my-salon"') +
-        '<p class="muted">هزینهٔ فعال‌سازی سالن · ۴۹۰٬۰۰۰ تومان</p>', 'ادامه به پرداخت'));
+        (state.free_booking ? '<p class="muted">فعال‌سازی فعلاً رایگان است.</p>' : '<p class="muted">هزینهٔ فعال‌سازی سالن · ۴۹۰٬۰۰۰ تومان</p>'), state.free_booking ? 'ادامه' : 'ادامه به پرداخت'));
       break;
     case 'phone':
       modal('ورود یا ثبت‌نام با موبایل', form('code', mobileField(), 'دریافت کد تأیید'));
