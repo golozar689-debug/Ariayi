@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: ariayi
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python server.py
+    healthCheckPath: /health
+    envVars:
+      - key: ARYAYI_ENV
+        value: production
+      - key: ARYAYI_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: KAVENEGAR_API_KEY
+        sync: false
+      - key: KAVENEGAR_TEMPLATE
+        sync: false
+      - key: ZARINPAL_MERCHANT_ID
+        sync: false

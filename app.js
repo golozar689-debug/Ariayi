@@ -4,9 +4,12 @@ const shell = document.querySelector('#shell');
 const dialog = document.querySelector('#dialog');
 const notice = document.querySelector('#notice');
 const params = new URLSearchParams(location.search);
-const isPublic = params.has('salon') || params.has('stylist');
+const isBookingLink = params.has('salon') || params.has('stylist');
+const isPublic = document.body.hasAttribute('data-customer-panel') || isBookingLink;
 const number = new Intl.NumberFormat('fa-IR');
 const calendar = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle: 'full', timeZone: 'UTC' });
+const calendarMonth = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { year: 'numeric', month: 'long', timeZone: 'UTC' });
+const calendarDay = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { day: 'numeric', timeZone: 'UTC' });
 const days = [['5', 'شنبه'], ['6', 'یکشنبه'], ['0', 'دوشنبه'], ['1', 'سه‌شنبه'], ['2', 'چهارشنبه'], ['3', 'پنجشنبه'], ['4', 'جمعه']];
 const icons = {
   home: '<path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-6h6v6"/>',
@@ -17,6 +20,7 @@ const icons = {
 };
 const nav = [['home', 'پیشخوان', 'home'], ['hours', 'ساعت کاری', 'clock'], ['slots', 'نوبت‌ها', 'calendar'], ['team', 'مدیریت سالن', 'people'], ['links', 'لینک‌های رزرو', 'link']];
 let state = {};
+let loading = true;
 let section = 'home';
 let noticeTimer;
 
@@ -36,6 +40,7 @@ const title = (heading, description = '') => `<div class="page-head"><h2>${headi
 const field = (label, name, type = 'text', attrs = '') => `<label>${label}<input required name="${name}" type="${type}" ${attrs}></label>`;
 const submit = label => `<button type="submit" class="button primary">${label}</button>`;
 const brand = '<a class="brand" href="/"><span class="seal" aria-hidden="true">❖</span><span><strong>آریایی</strong><small>مدیریت سالن و رزرو نوبت</small></span></a>';
+const customerBrand = '<a class="brand" href="/PanelM/"><img class="seal" src="/favicon.svg" alt="" width="48" height="48"><span><strong>آریایی</strong><small>رزرو نوبت</small></span></a>';
 
 function setTheme(theme) {
   if (theme === 'system') delete document.documentElement.dataset.theme;
@@ -44,22 +49,24 @@ function setTheme(theme) {
 }
 setTheme(localStorage.getItem('aryayi-theme') || 'system');
 
-function toast(message) {
+function toast(message, error = false) {
   clearTimeout(noticeTimer);
+  notice.dataset.kind = error ? 'error' : 'success';
   notice.textContent = message;
   noticeTimer = setTimeout(() => { notice.textContent = ''; }, 4300);
 }
 
 async function api(action, values = {}) {
-  const response = await fetch(action ? '/api' : `/api${isPublic ? location.search : ''}`, action ? {
+  const endpoint = isPublic ? '/api/customer' : '/api/stylist';
+  const query = !action ? location.search : '';
+  const response = await fetch(endpoint + query, action ? {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...values })
   } : {});
   const data = await response.json().catch(() => null);
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     const help = document.querySelector('#server-help');
-    help.querySelector('a').search = location.search;
     help.hidden = false;
-    throw new Error('سرور ثبت‌نام و رزرو در این آدرس فعال نیست. سایت را روی 127.0.0.1:8000 باز کن.');
+    throw new Error('ارتباط با سرور آریایی برقرار نشد.');
   }
   document.querySelector('#server-help').hidden = true;
   if (!response.ok) throw new Error(data.error || 'درخواست انجام نشد. دوباره امتحان کن.');
@@ -68,13 +75,14 @@ async function api(action, values = {}) {
 
 async function refresh() {
   state = await api();
+  loading = false;
   render();
 }
 
 function render() {
   const theme = `<select class="theme" aria-label="حالت نمایش" id="theme"><option value="system">حالت دستگاه</option><option value="light">روشن</option><option value="dark">تیره</option></select>`;
   if (isPublic) {
-    shell.innerHTML = `<div class="public"><header class="top">${brand}<div class="top-actions">${theme}${state.phone ? button('خروج', 'customerLogout') : button('ورود با موبایل', 'phone')}</div></header>
+    shell.innerHTML = `<div class="public"><header class="top">${customerBrand}<div class="top-actions">${theme}${state.phone ? button('خروج', 'customerLogout') : button('ورود یا ثبت‌نام با موبایل', 'phone')}</div></header>
       <main class="main">${publicPage()}</main></div>`;
   } else {
     const user = state.user;
@@ -97,7 +105,8 @@ function render() {
 }
 
 function dashboard() {
-  if (section !== 'home' && !state.salon) {
+  if (loading) return skeleton();
+  if (section !== 'home' && !state.salon && !(section === 'links' && state.user)) {
     return `<section class="card">${title(nav.find(item => item[0] === section)[1], 'برای استفاده از این بخش، ابتدا سالن خود را فعال کنید.')}<div class="actions">${button(state.user ? 'ساخت سالن' : 'ثبت‌نام آرایشگر', state.user ? 'salon' : 'register', 'primary')}</div></section>`;
   }
   switch (section) {
@@ -125,7 +134,7 @@ function homePage() {
   <section class="grid" aria-label="آمار سالن">${stats.map(([symbol, label, value]) => `<div class="card stat">${icon(symbol)}<span class="muted">${label}</span><strong>${number.format(value)}</strong></div>`).join('')}</section>
   <div class="split"><section class="card"><div class="card-title"><h2>آخرین رزروها</h2>${button('همهٔ نوبت‌ها', 'nav:slots')}</div>${bookingList((state.bookings || []).slice(-4).reverse(), true)}</section>
   <section class="card links"><span class="link-icon">${icon('link')}</span><h2>لینک رزرو شما</h2><p class="muted">مشتری‌ها از این لینک ساعت آزاد را انتخاب می‌کنند و هزینهٔ نوبت را می‌پردازند.</p>
-  ${button(state.salon ? 'دیدن لینک‌های رزرو' : 'فعال‌سازی سالن', state.salon ? 'nav:links' : user ? 'salon' : 'register')}</section></div>`;
+  ${button(user ? 'دیدن لینک‌های رزرو' : 'ثبت‌نام آرایشگر', user ? 'nav:links' : 'register')}</section></div>`;
 }
 
 function hoursPage() {
@@ -176,26 +185,87 @@ function teamPage() {
 }
 
 function bookingUrl(type, slug) {
-  return ` ${location.origin}/?${type}=${encodeURIComponent(slug)}`.trim();
+  return `${location.origin}/PanelM/?${type}=${encodeURIComponent(slug)}`;
 }
 
 function linksPage() {
-  const links = [['لینک سالن', bookingUrl('salon', state.salon.slug)], ['لینک شخصی من', bookingUrl('stylist', state.user.username)]];
+  const links = [['لینک شخصی من', bookingUrl('stylist', state.user.username)]];
+  if (state.salon) links.push(['لینک سالن', bookingUrl('salon', state.salon.slug)]);
   if (state.owner) state.members.filter(member => member.username !== state.user.username).forEach(member =>
     links.push([`لینک ${member.first} ${member.last}`, bookingUrl('stylist', member.username)]));
-  return ` ${title('لینک‌های رزرو', 'لینک سالن همهٔ آرایشگران را نمایش می‌دهد. لینک شخصی مستقیماً نوبت‌های همان آرایشگر را باز می‌کند.')}
+  return ` ${title('لینک‌های رزرو', state.salon ? 'لینک سالن همهٔ آرایشگران را نمایش می‌دهد. لینک شخصی مستقیماً نوبت‌های همان آرایشگر را باز می‌کند.' : 'پس از فعال‌سازی سالن و ثبت ساعت‌ها، مشتریان می‌توانند با همین لینک نوبت بگیرند.')}
     <section class="card">${links.map(([name, url]) => row(`<strong>${esc(name)}</strong><p><a href="${esc(url)}" dir="ltr">${esc(url)}</a></p>`, button('کپی لینک', `copy:${esc(url)}`))).join('')}</section>`;
 }
 
+function skeleton() {
+  return '<section class="card skeleton" role="status" aria-label="در حال دریافت اطلاعات"><span></span><span></span><span></span></section>';
+}
+
 function publicPage() {
-  if (!state.salon) return `<section class="card"><h2>صفحهٔ رزرو</h2><p class="error">${esc(state.error || 'در حال دریافت اطلاعات…')}</p></section>`;
-  return `<section class="hero"><div class="ornament" aria-hidden="true"></div><div class="hero-copy"><div class="eyebrow">رزرو نوبت</div><h1>${esc(state.salon)}</h1>
-    <p>آرایشگر و زمان دلخواهتان را انتخاب کنید. برای ثبت نوبت، شمارهٔ موبایل لازم است.</p></div></section>
-    ${state.members.map(member => `<section class="card"><h2 class="card-title">${esc(member.first)} ${esc(member.last)}</h2>
-      ${member.slots.length ? [...member.slots].sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)).map(slot => row(
-    `<strong>${weekday(slot)}</strong><p class="muted">${timeRange(slot)} · ${money(slot.price)}</p>`, button('انتخاب نوبت', `book:${slot.id}`, 'primary')
-  )).join('') : '<p class="empty">در حال حاضر نوبت آزادی وجود ندارد.</p>'}</section>`).join('')}
-    ${state.phone ? `<section class="card"><h2 class="card-title">رزروهای من</h2>${bookingList(state.bookings)}</section>` : ''}`;
+  if (loading) return skeleton();
+  if (state.error) return `<section class="card"><p class="error" role="alert">${esc(state.error)}</p>${button('تلاش دوباره', 'refresh')}</section>`;
+  if (!isBookingLink) {
+    return `<section class="card"><h1>پنل مشتری</h1><p>برای گرفتن نوبت جدید، لینک رزرو سالن یا آرایشگر را باز کنید.</p></section>
+      ${state.phone ? customerBookings() : ''}`;
+  }
+  const names = state.members.map(member => `${esc(member.first)} ${esc(member.last)}`).join('، ');
+  return `<section class="hero"><div class="ornament" aria-hidden="true"></div><div class="hero-copy"><div class="eyebrow">رزرو نوبت</div><h1>${esc(state.salon || 'صفحهٔ آرایشگر')}</h1>
+    <p>${names}</p>
+    ${!state.salon ? '<p>اطلاعات سالن هنوز ثبت نشده است.</p>' : !state.phone ? button('ورود با شمارهٔ همراه', 'phone', 'gold') : button('به‌روزرسانی نوبت‌ها', 'refresh', 'gold')}</div></section>
+    ${state.phone && state.salon ? state.members.map(customerSchedule).join('') : ''}
+    ${state.phone ? customerBookings() : ''}`;
+}
+
+function customerSchedule(member) {
+  const slots = [...member.slots].sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  const dates = [...new Set(slots.map(slot => slot.date))];
+  const hours = days.filter(([day]) => member.hours[day]).map(([day, label]) => {
+    const [start, end] = member.hours[day];
+    return `<li>${label} · ${timeRange({ start, end })}</li>`;
+  }).join('');
+  return `<section class="card schedule">
+    <h2 class="card-title">${esc(member.first)} ${esc(member.last)}</h2>
+    ${hours ? `<details class="working-hours"><summary>روزها و ساعت‌های کاری</summary><ul>${hours}</ul></details>` : ''}
+    ${dates.length ? `${bookingCalendar(dates)}
+      ${dates.map((date, index) => `<div data-slot-date="${date}" ${index ? 'hidden' : ''}>
+        ${slots.filter(slot => slot.date === date).map(slot => row(
+          `<strong>${timeRange(slot)}</strong><p class="muted">${money(slot.price)}</p>`,
+          slot.booked || (slot.held && !slot.resume) ? `<button class="button" type="button" disabled>${slot.booked ? 'رزروشده' : 'در انتظار پرداخت'}</button>`
+            : button(slot.resume ? 'ادامهٔ پرداخت' : 'انتخاب نوبت', `book:${slot.id}:${slot.date}`, 'primary')
+        )).join('')}</div>`).join('')}` : '<p class="empty">فعلاً زمانی برای رزرو ثبت نشده است.</p>'}
+  </section>`;
+}
+
+function bookingCalendar(dates) {
+  const firstDay = new Date(`${state.today}T00:00:00Z`);
+  const nextFourWeeks = Array.from({ length: 28 }, (_, offset) =>
+    new Date(firstDay.getTime() + offset * 86400000).toISOString().slice(0, 10));
+  const months = new Map();
+  for (const date of [...new Set([...nextFourWeeks, ...dates])].sort()) {
+    const iso = new Date(`${date}T00:00:00Z`);
+    const month = calendarMonth.format(iso);
+    if (!months.has(month)) months.set(month, []);
+    months.get(month).push({ date, iso });
+  }
+  return `<div class="booking-calendars" aria-label="تقویم شمسی نوبت‌ها">
+    ${[...months].map(([month, entries]) => `<section class="booking-calendar">
+      <h3>${month}</h3>
+      <div class="calendar-days">
+        ${['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'].map(day => `<span aria-hidden="true">${day}</span>`).join('')}
+        ${entries.map(({ date, iso }) => {
+          const label = calendarDay.format(iso);
+          const column = (iso.getUTCDay() + 1) % 7 + 1;
+          const row = 2 + Math.floor(((iso - entries[0].iso) / 86400000 + (entries[0].iso.getUTCDay() + 1) % 7) / 7);
+          return `<button type="button" class="calendar-day" style="grid-area:${row} / ${column}" data-booking-date="${date}"
+            aria-label="${showDate(date)}" aria-pressed="${date === dates[0]}" ${dates.includes(date) ? '' : 'disabled'}>${label}</button>`;
+        }).join('')}
+      </div>
+    </section>`).join('')}
+  </div>`;
+}
+
+function customerBookings() {
+  return `<section class="card"><h2 class="card-title">رزروهای من</h2>${bookingList(state.bookings.slice().reverse())}</section>`;
 }
 
 function modal(heading, content) {
@@ -222,25 +292,53 @@ function form(action, fields, label) {
   return `<form data-form="${action}">${fields}${submit(label)}</form>`;
 }
 
-let pendingBooking;
 let payment;
+let resendTimer;
+const resendAt = new Map();
 
 function paymentModal(action, values, amount, description) {
   payment = { action, values };
-  modal('درگاه پرداخت آزمایشی', `<p>${description}</p><p><strong>مبلغ پرداخت · ${money(amount)}</strong></p><p class="muted">پرداخت شبیه‌سازی می‌شود و مبلغی از حساب بانکی برداشت نمی‌شود.</p>
-    ${form('payment', '', 'تأیید پرداخت آزمایشی')}`);
+  const label = !amount ? 'ثبت رزرو' : state.demo ? 'تأیید پرداخت آزمایشی' : 'تأیید و انتقال به درگاه';
+  modal('خلاصهٔ پرداخت', `<p>${description}</p><p><strong>مبلغ پرداخت · ${money(amount)}</strong></p>
+    ${form('payment', '', label)}`);
 }
 
-function beginBooking(id, expectedDate) {
-  const member = state.members.find(item => item.slots.some(slot => slot.id === id));
-  const slot = member?.slots.find(item => item.id === id);
-  if (!slot || (expectedDate && slot.date !== expectedDate)) throw new Error('این نوبت دیگر قابل رزرو نیست.');
-  if (!state.phone) {
-    pendingBooking = [id, slot.date];
-    modal('ورود با موبایل', form('code', mobileField(), 'دریافت کد تأیید آزمایشی'));
+function beginBooking(id, date) {
+  const matches = slot => slot.id === id && slot.date === date;
+  const member = state.members.find(item => item.slots.some(matches));
+  const slot = member?.slots.find(matches);
+  if (!slot || slot.booked || (slot.held && !slot.resume)) throw new Error('این نوبت دیگر قابل رزرو نیست.');
+  paymentModal('book', { stylist: member.username, id, date }, slot.price,
+    `${esc(state.salon)} · ${esc(member.first)} ${esc(member.last)} · ${showDate(date)} · ${timeRange(slot)}`);
+}
+
+function showCodeForm(phone) {
+  modal('تأیید شمارهٔ موبایل', `<p>کد شش‌رقمی شمارهٔ <bdi>${esc(phone)}</bdi> را وارد کنید.</p>` +
+    form('verify', `<input type="hidden" name="phone" value="${esc(phone)}">` +
+      field('کد تأیید', 'code', 'text', 'class="latin" inputmode="numeric" minlength="6" maxlength="6" autocomplete="one-time-code"'),
+      'تأیید و ورود') +
+    `<div class="actions">${button('ارسال مجدد کد', `resend:${phone}`)}${button('تغییر شماره', 'phone')}</div>`);
+  const resend = dialog.querySelector('[data-action^="resend:"]');
+  clearInterval(resendTimer);
+  const tick = () => {
+    const seconds = Math.max(0, Math.ceil(((resendAt.get(phone) || 0) - Date.now()) / 1000));
+    resend.disabled = seconds > 0;
+    resend.textContent = seconds ? `ارسال مجدد در ${number.format(seconds)} ثانیه` : 'ارسال مجدد کد';
+    if (!seconds || !dialog.open || !resend.isConnected) clearInterval(resendTimer);
+  };
+  resendTimer = setInterval(tick, 1000);
+  tick();
+}
+
+async function requestCode(phone) {
+  if ((resendAt.get(phone) || 0) > Date.now()) {
+    showCodeForm(phone);
     return;
   }
-  paymentModal('book', { stylist: member.username, id, date: slot.date }, slot.price, ` ${esc(member.first)} ${esc(member.last)} · ${weekday(slot)} پیش رو · ${timeRange(slot)}`);
+  const { code, retry_after: retryAfter } = await api('code', { phone });
+  resendAt.set(phone, Date.now() + retryAfter * 1000);
+  if (code) alert(`کد تأیید آزمایشی آریایی: ${code}`);
+  showCodeForm(phone);
 }
 
 async function handleAction(action) {
@@ -256,17 +354,27 @@ async function handleAction(action) {
     case 'close': dialog.close(); break;
     case 'login': modal('ورود آرایشگر', form('login', accountFields(false), 'ورود')); break;
     case 'register': modal('ثبت‌نام آرایشگر', form('register', accountFields(true), 'ساخت حساب')); break;
-    case 'member': modal('افزودن آرایشگر', form('member', accountFields(true), 'ادامه به پرداخت آزمایشی')); break;
+    case 'member': modal('افزودن آرایشگر', form('member', accountFields(true), 'ادامه به پرداخت')); break;
     case 'salon':
       modal('ساخت سالن', form('salon', field('نام سالن', 'name', 'text', 'maxlength="80"') +
         field('شناسهٔ انگلیسی برای لینک سالن', 'slug', 'text', 'class="latin" maxlength="30" placeholder="my-salon"') +
-        '<p class="muted">هزینهٔ فعال‌سازی سالن · ۴۹۰٬۰۰۰ تومان</p>', 'ادامه به پرداخت آزمایشی'));
+        '<p class="muted">هزینهٔ فعال‌سازی سالن · ۴۹۰٬۰۰۰ تومان</p>', 'ادامه به پرداخت'));
       break;
     case 'phone':
-      pendingBooking = undefined;
-      modal('ورود با موبایل', form('code', mobileField(), 'دریافت کد تأیید آزمایشی'));
+      modal('ورود یا ثبت‌نام با موبایل', form('code', mobileField(), 'دریافت کد تأیید'));
       break;
-    case 'book': beginBooking(value); break;
+    case 'resend': {
+      const control = dialog.querySelector('[data-action^="resend:"]');
+      control.disabled = true;
+      try {
+        await requestCode(value);
+      } finally {
+        if (control.isConnected) control.disabled = false;
+      }
+      break;
+    }
+    case 'refresh': await refresh(); break;
+    case 'book': beginBooking(...value.split(':')); break;
     case 'copy':
       if (navigator.clipboard) {
         await navigator.clipboard.writeText(value);
@@ -333,6 +441,17 @@ document.addEventListener('change', event => {
   if (event.target.id === 'theme') setTheme(event.target.value);
 });
 document.addEventListener('click', event => {
+  const day = event.target.closest('[data-booking-date]');
+  if (day) {
+    const schedule = day.closest('.schedule');
+    for (const control of schedule.querySelectorAll('[data-booking-date]')) {
+      control.setAttribute('aria-pressed', String(control === day));
+    }
+    for (const group of schedule.querySelectorAll('[data-slot-date]')) {
+      group.hidden = group.dataset.slotDate !== day.dataset.bookingDate;
+    }
+    return;
+  }
   const menu = shell.querySelector('.mobile-menu');
   if (event.target.closest('.mobile-menu')) {
     menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') === 'false'));
@@ -344,7 +463,7 @@ document.addEventListener('click', event => {
     const fromMobileMenu = target.closest('#salon-menu') && menu?.getAttribute('aria-expanded') === 'true';
     handleAction(target.dataset.action).then(() => {
       if (fromMobileMenu) shell.querySelector('.mobile-menu')?.focus({ preventScroll: true });
-    }).catch(error => toast(error.message));
+    }).catch(error => toast(error.message, true));
   }
 });
 document.addEventListener('keydown', event => {
@@ -381,43 +500,50 @@ document.addEventListener('submit', async event => {
       return;
     }
     if (action === 'code') {
-      const { code } = await api('code', values);
-      alert(`کد تأیید آزمایشی آریایی: ${code}`);
-      modal('تأیید شمارهٔ موبایل', form('verify',
-        `<input type="hidden" name="phone" value="${esc(values.phone)}">` +
-        field('کد تأیید شش‌رقمی', 'code', 'text', 'class="latin" inputmode="numeric" maxlength="6" autocomplete="one-time-code"'),
-        'تأیید و ورود') + button('تغییر شماره / دریافت کد جدید', 'phone'));
+      await requestCode(values.phone);
       return;
     }
+    let result;
     if (action === 'payment') {
-      await api(payment.action, { ...payment.values, paid: true });
+      result = await api(payment.action, payment.values);
+      if (result.redirect) {
+        location.assign(result.redirect);
+        return;
+      }
       if (payment.action === 'salon') section = 'team';
     } else {
       await api(action, values);
     }
     if (dialog.open) dialog.close();
     await refresh();
-    if (action === 'verify' && pendingBooking) {
-      const selection = pendingBooking;
-      pendingBooking = undefined;
-      beginBooking(...selection);
-    }
-    toast(action === 'payment' && payment.action === 'book' ? 'رزرو ثبت شد. کد پیگیری را در «رزروهای من» ببینید.' : 'عملیات انجام شد.');
+    toast(result?.ref ? `رزرو ثبت شد. کد پیگیری ${result.ref}` : 'عملیات انجام شد.');
   } catch (error) {
     const feedback = dialog.open && dialog.querySelector('.error');
     if (feedback) feedback.textContent = error.message;
-    else toast(error.message);
+    else toast(error.message, true);
   } finally {
     control.disabled = false;
   }
 });
 
 render();
-refresh().catch(error => {
+refresh().then(() => {
+  if (!state.receipt) return;
+  const { status, ref } = state.receipt;
+  if (status === 'complete') {
+    toast(ref ? `رزرو ثبت شد. کد پیگیری ${ref}` : 'پرداخت تأیید شد.');
+  } else {
+    toast(status === 'review' ? 'پرداخت برای بررسی ثبت شد. با پشتیبانی تماس بگیرید.' : 'پرداخت هنوز تأیید نشده است.', true);
+  }
+  params.delete('order');
+  history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : ''));
+}).catch(error => {
+  loading = false;
   if (isPublic) {
     state.error = error.message;
     render();
   } else {
-    toast('اتصال به سرور آریایی برقرار نشد.');
+    render();
+    toast('اتصال به سرور آریایی برقرار نشد.', true);
   }
 });

@@ -1,3 +1,6 @@
 /aryayi-data.json
 /aryayi-data.tmp
 __pycache__/
+.env
+.env.*
+.venv/

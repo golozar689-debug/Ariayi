@@ -616,6 +616,150 @@ dialog p {
     color: #fff7e2
 }
 
+.public {
+    min-height: 100dvh;
+    background:
+        radial-gradient(ellipse at 90% 8%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 37%),
+        radial-gradient(ellipse at 10% 47%, color-mix(in srgb, var(--green) 15%, transparent), transparent 47%),
+        var(--bg)
+}
+
+.public .top,
+.public .card {
+    background: var(--panel);
+    background: color-mix(in srgb, var(--panel) 82%, transparent);
+    backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: inset 0 1px 0 #ffffff35, var(--shadow);
+}
+
+.public .hero {
+    background: linear-gradient(150deg, #326449, #142f22 76%);
+    box-shadow: inset 0 1px 0 #ffffff35, 0 18px 36px #152b2330
+}
+
+.public .seal {
+    display: block;
+    border: 0;
+    border-radius: 12px;
+}
+
+.public .schedule {
+    display: grid;
+    gap: 12px;
+}
+
+.schedule .card-title {
+    margin-bottom: 0;
+}
+
+.working-hours summary {
+    cursor: pointer;
+    color: var(--green);
+}
+
+.booking-calendars {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 12px;
+}
+
+.booking-calendar {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 8px;
+}
+
+.booking-calendar h3 {
+    margin-bottom: 6px;
+    text-align: center;
+}
+
+.calendar-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+    text-align: center;
+}
+
+.calendar-day {
+    min-height: 44px;
+    padding: 2px;
+    color: var(--green);
+    background: var(--soft);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+}
+
+.calendar-day:disabled {
+    color: var(--muted);
+    background: transparent;
+    border-color: transparent;
+    cursor: default;
+}
+
+.calendar-day[aria-pressed=true] {
+    background: #245239;
+    color: #fffaf0;
+}
+
+.public .button {
+    min-height: 44px;
+    transition: box-shadow .2s ease, transform .2s ease;
+}
+
+.public .button:active:not(:disabled) {
+    transform: translateY(2px);
+}
+
+.button:disabled {
+    cursor: default;
+    background: var(--soft);
+    color: var(--muted);
+}
+
+.skeleton {
+    display: grid;
+    gap: 13px;
+    padding-block: 36px;
+}
+
+.skeleton span {
+    display: block;
+    height: 18px;
+    border-radius: 8px;
+    background: linear-gradient(100deg, var(--soft) 35%, var(--panel) 50%, var(--soft) 65%);
+    background-size: 250% 100%;
+    animation: skeleton-sweep 1.6s ease infinite;
+}
+
+.skeleton span:first-child {
+    width: 54%;
+    height: 27px;
+}
+
+.skeleton span:last-child {
+    width: 72%;
+}
+
+@keyframes skeleton-sweep {
+    from { background-position: 100% 0 }
+    to { background-position: 0 0 }
+}
+
+#notice[data-kind=error]:not(:empty) {
+    background: #763332;
+    color: #fff5eb;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .skeleton span,
+    .public .button {
+        animation: none;
+        transition: none;
+    }
+}
+
 .public .main {
     max-width: 960px
 }
