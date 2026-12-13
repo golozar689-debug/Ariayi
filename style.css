@@ -161,7 +161,7 @@ h3 {
     place-items: center;
     border: 1px solid #bd9a62;
     color: #f0d7a4;
-    font-family: Georgia, serif;
+    font-family: Vazir, Tahoma, Arial, sans-serif;
     font-size: 25px;
     flex: none;
     border-radius: 50% 50% 9px 9px
@@ -884,4 +884,10 @@ dialog p {
     .hero {
         min-height: 220px
     }
+}
+
+
+/* Consistent Vazir typography across both panels and native form controls. */
+html, body, body *, body *::before, body *::after, input::placeholder, textarea::placeholder {
+    font-family: Vazir, Tahoma, Arial, sans-serif !important;
 }
