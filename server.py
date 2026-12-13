@@ -276,10 +276,9 @@ class Handler(BaseHTTPRequestHandler):
         return {}, None
 
 
-
 if __name__ == '__main__':
     import os
-    port = int(os.environ.get('PORT', '10000'))
-    host = '0.0.0.0'
-    print(f'Server running on {host}:{port}', flush=True)
+    port = int(os.environ.get('ARYAYI_PORT', '8000'))
+    host = os.environ.get('ARYAYI_HOST', '127.0.0.1')
+    print(f'Aryayi 1.0.0 — http://{host}:{port}', flush=True)
     HTTPServer((host, port), Handler).serve_forever()

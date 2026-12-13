@@ -78,7 +78,12 @@ function render() {
       <main class="main">${publicPage()}</main></div>`;
   } else {
     const user = state.user;
-    shell.innerHTML = `<div class="layout"><aside class="rail">${brand}
+    const [, label, symbol] = nav.find(([key]) => key === section);
+    shell.innerHTML = `<div class="layout">
+      <button class="mobile-menu" type="button" aria-controls="salon-menu" aria-expanded="false">
+        ${icon(symbol)}<span>منو <small>${label}</small></span>
+      </button>
+      <aside class="rail" id="salon-menu">${brand}
       <nav class="nav" aria-label="پنل سالن">${nav.map(([key, label, symbol]) => `<button type="button" data-action="nav:${key}" ${section === key ? 'aria-current="page"' : ''}>${icon(symbol)}${label}</button>`).join('')}</nav>
       <footer class="rail-footer">
         <span>آریایی · نسخهٔ ۱.۰.۰</span>
@@ -243,7 +248,11 @@ async function handleAction(action) {
   const key = separator < 0 ? action : action.slice(0, separator);
   const value = separator < 0 ? '' : action.slice(separator + 1);
   switch (key) {
-    case 'nav': section = value; render(); break;
+    case 'nav':
+      section = value;
+      render();
+      window.scrollTo(0, 0);
+      break;
     case 'close': dialog.close(); break;
     case 'login': modal('ورود آرایشگر', form('login', accountFields(false), 'ورود')); break;
     case 'register': modal('ثبت‌نام آرایشگر', form('register', accountFields(true), 'ساخت حساب')); break;
@@ -324,8 +333,26 @@ document.addEventListener('change', event => {
   if (event.target.id === 'theme') setTheme(event.target.value);
 });
 document.addEventListener('click', event => {
+  const menu = shell.querySelector('.mobile-menu');
+  if (event.target.closest('.mobile-menu')) {
+    menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') === 'false'));
+    return;
+  }
+  if (!event.target.closest('#salon-menu')) menu?.setAttribute('aria-expanded', 'false');
   const target = event.target.closest('[data-action]');
-  if (target) handleAction(target.dataset.action).catch(error => toast(error.message));
+  if (target) {
+    const fromMobileMenu = target.closest('#salon-menu') && menu?.getAttribute('aria-expanded') === 'true';
+    handleAction(target.dataset.action).then(() => {
+      if (fromMobileMenu) shell.querySelector('.mobile-menu')?.focus({ preventScroll: true });
+    }).catch(error => toast(error.message));
+  }
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || dialog.open) return;
+  const menu = shell.querySelector('.mobile-menu[aria-expanded="true"]');
+  if (!menu || !menu.getClientRects().length) return;
+  menu.setAttribute('aria-expanded', 'false');
+  menu.focus();
 });
 document.addEventListener('submit', async event => {
   const target = event.target;
