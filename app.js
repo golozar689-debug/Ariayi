@@ -61,14 +61,15 @@ async function api(action, values = {}) {
   const query = !action ? location.search : '';
   const response = await fetch(endpoint + query, action ? {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...values })
-  } : {});
+  } : { cache: 'no-store' });
   const data = await response.json().catch(() => null);
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     const help = document.querySelector('#server-help');
-    help.hidden = false;
+    if (help) help.hidden = false;
     throw new Error('ارتباط با سرور آریایی برقرار نشد.');
   }
-  document.querySelector('#server-help').hidden = true;
+  const help = document.querySelector('#server-help');
+  if (help) help.hidden = true;
   if (!response.ok) throw new Error(data.error || 'درخواست انجام نشد. دوباره امتحان کن.');
   return data;
 }
@@ -123,7 +124,7 @@ function homePage() {
   const heading = user ? `سلام، ${esc(user.first)}` : 'مدیریت نوبت، با آریایی';
   const stats = [
     ['calendar', 'نوبت‌های ثبت‌شده', state.bookings?.length ?? 0],
-    ['clock', 'بازه‌های نوبت من', user?.slots.length ?? 0],
+    ['clock', 'بازه‌های نوبت من', user?.slots?.length ?? 0],
     ['people', 'آرایشگران سالن', state.members?.length ?? 0]
   ];
   return `<section class="hero"><div class="ornament" aria-hidden="true"></div><div class="hero-copy">
@@ -544,6 +545,7 @@ refresh().then(() => {
     render();
   } else {
     render();
-    toast('اتصال به سرور آریایی برقرار نشد.', true);
+    console.error('Ariayi initialization failed:', error);
+    toast(error.message || 'اتصال به سرور آریایی برقرار نشد.', true);
   }
 });
