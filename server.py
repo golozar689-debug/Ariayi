@@ -20,6 +20,8 @@ from services import DEMO, ORIGIN, PRODUCTION, gateway, send_code
 ROOT = Path(__file__).resolve().parent
 DATABASE = ROOT / 'aryayi-data.json'
 DATABASE_URL = os.getenv('DATABASE_URL')
+# Temporary free mode; set ARYAYI_FREE_BOOKING=0 to restore gateway payments.
+FREE_BOOKING = os.getenv('ARYAYI_FREE_BOOKING', '1') == '1'
 TEHRAN = timezone(timedelta(hours=3, minutes=30))
 MOBILE = r'09[0-9]{9}'
 SALON_SLUG = r'[a-z0-9][a-z0-9_-]{2,29}'
@@ -213,7 +215,10 @@ def start_payment(kind, item, amount, identity, data):
                 return {'redirect': payment_url(other['authority'])}, None
             raise ValueError('برای این مورد یک پرداخت در جریان است.')
     require(payment_available(order, data), 'این مورد دیگر قابل ثبت نیست.')
-    if not amount or (DEMO and not os.getenv('ZARINPAL_MERCHANT_ID')):
+    if FREE_BOOKING or not amount or (DEMO and not os.getenv('ZARINPAL_MERCHANT_ID')):
+        if FREE_BOOKING and kind == 'book':
+            item['payment_status'] = 'not_collected'
+            item['paid_amount'] = 0
         finish_payment(order, data)
         return {'ref': item.get('ref')}, None
     payment_id = secrets.token_urlsafe(24)
@@ -381,13 +386,13 @@ class Handler(BaseHTTPRequestHandler):
             bookings = [b for b in data['bookings'] if phone and b['phone'] == phone and b['salon'] == salon_id]
             return dict(salon=salon['name'] if salon else None, members=members, today=now.date().isoformat(),
                         phone=phone, bookings=bookings, receipt=receipt,
-                        demo=DEMO and not os.getenv('ZARINPAL_MERCHANT_ID'))
+                        free_booking=FREE_BOOKING, demo=DEMO and not os.getenv('ZARINPAL_MERCHANT_ID'))
         if 'customer' in query:
             bookings = [b for b in data['bookings'] if phone and b['phone'] == phone]
-            return dict(phone=phone, bookings=bookings, receipt=receipt)
+            return dict(phone=phone, bookings=bookings, receipt=receipt, free_booking=FREE_BOOKING)
         user = data['users'].get(username)
         if not user:
-            return dict(user=None)
+            return dict(user=None, free_booking=FREE_BOOKING)
         salon = data['salons'].get(user['salon'])
         owner = bool(salon and salon['owner'] == username)
         members = [public_user(member) for member in data['users'].values()
@@ -395,7 +400,7 @@ class Handler(BaseHTTPRequestHandler):
         bookings = [b for b in data['bookings'] if b['stylist'] == username
                     or (owner and b['salon'] == user['salon'])]
         return dict(user=public_user(user), salon=salon, owner=owner, members=members, bookings=bookings, receipt=receipt,
-                    demo=DEMO and not os.getenv('ZARINPAL_MERCHANT_ID'))
+                    free_booking=FREE_BOOKING, demo=DEMO and not os.getenv('ZARINPAL_MERCHANT_ID'))
 
     def do_POST(self):
         if self.path not in API_PATHS:
