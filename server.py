@@ -100,8 +100,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Set-Cookie', cookie)
         self.send_header('Content-Length', str(len(content)))
         self.end_headers()
-        if self.command != 'HEAD':
-            self.wfile.write(content)
+        self.wfile.write(content)
 
     def session(self, role):
         cookie = SimpleCookie(self.headers.get('Cookie', '')).get(role)
@@ -111,9 +110,6 @@ class Handler(BaseHTTPRequestHandler):
         token = secrets.token_urlsafe(32)
         sessions[role, token] = identity
         return f'{role}={token}; Path=/; HttpOnly; SameSite=Strict'
-
-    def do_HEAD(self):
-        self.do_GET()
 
     def do_GET(self):
         url = urlsplit(self.path)
@@ -137,8 +133,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type', mime + '; charset=utf-8' if mime.startswith('text/') else mime)
         self.send_header('Content-Length', str(len(content)))
         self.end_headers()
-        if self.command != 'HEAD':
-            self.wfile.write(content)
+        self.wfile.write(content)
 
     def read_api(self, query):
         data = load()
@@ -283,7 +278,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     import os
-    port = int(os.environ.get('PORT', os.environ.get('ARYAYI_PORT', '8000')))
-    host = os.environ.get('ARYAYI_HOST', '0.0.0.0' if 'PORT' in os.environ else '127.0.0.1')
+    port = int(os.environ.get('ARYAYI_PORT', '8000'))
+    host = os.environ.get('ARYAYI_HOST', '127.0.0.1')
     print(f'Aryayi 1.0.0 — http://{host}:{port}', flush=True)
     HTTPServer((host, port), Handler).serve_forever()
