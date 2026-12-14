@@ -24,14 +24,14 @@ def fetch_json(url, payload=None):
 
 
 def send_code(phone, code):
-    # Reserved synthetic test numbers only; never disclose OTPs for real mobile numbers.
-    if os.getenv('ARYAYI_TEST_SMS', '1') == '1' and phone.startswith('09000000') and len(phone) == 11:
+    # Explicit opt-in for private MVP deployments only.
+    if os.getenv('ARYAYI_TEST_SMS', '0') == '1':
         return {'code': code}
     key, template = os.getenv('KAVENEGAR_API_KEY'), os.getenv('KAVENEGAR_TEMPLATE')
     if not (key and template):
         if DEMO:
             return {'code': code}
-        raise ValueError('برای آزمایش از شمارهٔ نمونه 09000000001 استفاده کنید؛ پیامک واقعی فعلاً فعال نیست.')
+        raise ValueError('سرویس پیامک فعال نیست. برای محیط خصوصی آزمایشی، حالت MVP را فعال کنید.')
     query = urlencode(dict(receptor=phone, token=code, template=template, type='sms'))
     result = fetch_json(f'https://api.kavenegar.com/v1/{quote(key, safe="")}/verify/lookup.json?{query}')
     if result.get('return', {}).get('status') != 200:
